@@ -144,6 +144,18 @@ class CoreTest {
         RandomAccessFile(File(dir, "140.src"), "rw").use { Downloader(AtomicBoolean()).fetch(audio, Disk(it.channel, it.channel), 0) {} }
     }
 
+    @Test fun timeLeftFollowsRecentSpeed() {
+        val p = Pace()
+        assertEquals(0L, p.speed(0, 0)); assertEquals(0L, p.speed(500, 900_000))
+        for (t in 1..20) p.speed(t * 1000L, t * 1_000_000L)
+        assertEquals(1_000_000L, p.speed(21_000, 21_000_000))
+        var last = 0L; for (t in 22..40) last = p.speed(t * 1000L, 21_000_000L + (t - 21) * 100_000L) // the connection gets ten times slower
+        assertEquals(100_000L, last)
+        assertEquals("", timeLeft(5, 0)); assertEquals("", timeLeft(0, 5)); assertEquals("a few sec left", timeLeft(900, 100))
+        assertEquals("25 sec left", timeLeft(2_300, 100)); assertEquals("60 sec left", timeLeft(5_900, 100)); assertEquals("1 min left", timeLeft(6_100, 100))
+        assertEquals("2 min left", timeLeft(12_000, 100)); assertEquals("1 h 5 min left", timeLeft(390_000, 100))
+    }
+
     @Test fun updateChoosesVersionAndApk() {
         assertTrue(Updater.newer("v0.10", "0.9")); assertTrue(Updater.newer("0.4.1", "0.4")); assertFalse(Updater.newer("v0.4", "0.4")); assertFalse(Updater.newer("0.3", "0.4"))
         val j = """{"tag_name":"v0.5","body":"Faster","assets":[{"name":"notes.txt","browser_download_url":"n"},

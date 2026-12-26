@@ -21,7 +21,8 @@ import kotlin.concurrent.thread
 
 /**
  * Updates the app from its GitHub releases. The release tag is the version ("v0.4") and it carries
- * the two APKs from the apk folder. Android asks the user before installing, and accepts only
+ * the two APKs plus update.json, which describes them. (GitHub's own API refuses phones that share
+ * a busy internet address.) Android asks the user before installing, and accepts only
  * an APK signed with the same key as this one.
  */
 object Updater {

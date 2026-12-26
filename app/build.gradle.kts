@@ -10,11 +10,11 @@ android {
         applicationId = "app.videodownloader"
         minSdk = 24
         targetSdk = 34
-        versionCode = (findProperty("testCode") as String?)?.toInt() ?: 4
-        versionName = findProperty("testName") as String? ?: "0.4"
+        versionCode = (findProperty("testCode") as String?)?.toInt() ?: 5
+        versionName = findProperty("testName") as String? ?: "0.4.1"
         // Where the app looks for updates. -PupdateUrl=http://... points a test build at a local server.
         val test = findProperty("updateUrl") as String?
-        resValue("string", "update_url", test ?: "https://api.github.com/repos/redone310413/VideoDownloader/releases/latest")
+        resValue("string", "update_url", test ?: "https://github.com/redone310413/VideoDownloader/releases/latest/download/update.json")
         manifestPlaceholders["cleartext"] = (test != null).toString()
     }
     // One small APK per processor type instead of one big APK.

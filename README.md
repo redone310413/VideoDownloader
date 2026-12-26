@@ -25,7 +25,7 @@ JDK 17 and the Android SDK (platform 36) are needed.
 `app/src/main/jniLibs/*/libmp3.so` is built by `native/build.sh` from `native/`, LAME 3.100 and FAAD2 2.11.4.
 Release builds use the local Android debug key, so an APK built on another computer cannot update an official one.
 
-To release: raise `versionCode` and `versionName` in `app/build.gradle.kts`, build, and publish a release tagged `v<versionName>` with both APKs under the names above.
+To release: raise `versionCode` and `versionName` in `app/build.gradle.kts`, build, copy both APKs to `apk/` under the names above, push, and run `./release.sh <version> "<what is new>"`.
 
 ## Licence
 

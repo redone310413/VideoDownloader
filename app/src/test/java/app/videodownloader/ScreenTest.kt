@@ -53,7 +53,7 @@ class ScreenTest {
     @Test fun history() {
         val one = Store.add("Big Buck Bunny 60fps 4K - Official Blender Foundation Short Film", "https://x", true, "720p")
         val two = Store.add("Calm piano music", "https://x", false, "MP3 128 kbps")
-        Store.add("Street food tour", "https://x", true, "1080p").let { Store.report(it, Progress(420, "42% · 3.1 MB/s")) }
+        Store.add("Street food tour", "https://x", true, "1080p").let { Store.report(it, Progress(420, "42% · 3.1 MB/s · 4 min left")) }
         Store.done(one, "content://media/1", 170_000_000); Store.done(two, "content://media/2", 4_200_000)
         val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         shot(a, "main")

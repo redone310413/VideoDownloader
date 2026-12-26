@@ -134,6 +134,8 @@ class DownloadService : Service() {
             val expected = maxOf(1L, (o.video?.size ?: 0) + (o.audio?.size ?: 0))
             val started = SystemClock.elapsedRealtime()
             val shown = AtomicLong()
+            val pace = Pace()
+            pace.speed(started, before)
             val onBytes = { n: Long ->
                 val total = got.addAndGet(n)
                 val now = SystemClock.elapsedRealtime()
@@ -144,10 +146,11 @@ class DownloadService : Service() {
                         Store.checkpoint(id, r)
                         if (prefs.mustWaitForWifi()) { noWifi = true; job.pause = true; job.cancelled.set(true) }
                     }
-                    val speed = (total - before) * 1000 / maxOf(1, now - started)
+                    val speed = pace.speed(now, total)
                     val p = (total * 1000 / expected).toInt().coerceIn(0, 999)
                     val done = if (expected > 1) "${p / 10}%" else size(total)
-                    show(id, job, p, "$done · ${size(speed)}/s")
+                    val left = if (expected > 1) timeLeft(expected - total, speed) else ""
+                    show(id, job, p, listOf(done, if (speed > 0) "${size(speed)}/s" else "", left).filter { it.isNotEmpty() }.joinToString(" · "))
                 }
             }
             val dl = Downloader(job.cancelled, prefs.connections)
