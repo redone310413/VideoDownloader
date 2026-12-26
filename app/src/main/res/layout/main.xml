@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="4dp">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="My downloads" android:textSize="22sp" android:textStyle="bold" android:textColor="?android:textColorPrimary" />
+        <ImageButton android:id="@+id/more" style="@style/Icon" android:src="@drawable/ic_more" android:contentDescription="Menu" />
+    </LinearLayout>
+    <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp" android:layout_marginBottom="8dp" android:background="@drawable/pill" android:drawableStart="@drawable/ic_search"
+        android:drawablePadding="10dp" android:paddingStart="14dp" android:paddingEnd="14dp" android:hint="Search downloads"
+        android:inputType="text" android:imeOptions="actionSearch" android:textSize="15sp" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <ListView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@null"
+            android:paddingBottom="88dp" android:clipToPadding="false" />
+        <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="40dp" android:textSize="16sp" android:lineSpacingMultiplier="1.2" />
+        <ImageButton android:id="@+id/add" android:layout_width="60dp" android:layout_height="60dp" android:layout_gravity="bottom|end"
+            android:layout_margin="16dp" android:background="@drawable/fab" android:src="@drawable/ic_add" android:elevation="4dp" android:contentDescription="Paste a link" />
+    </FrameLayout>
+    <RadioGroup android:id="@+id/tabs" android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal"
+        android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:layout_marginTop="6dp" android:layout_marginBottom="10dp"
+        android:background="@drawable/pill" android:padding="4dp">
+        <RadioButton android:id="@+id/tab_all" style="@style/Tab" android:text="All" android:checked="true" />
+        <RadioButton android:id="@+id/tab_video" style="@style/Tab" android:text="Videos" />
+        <RadioButton android:id="@+id/tab_audio" style="@style/Tab" android:text="Audio" />
+    </RadioGroup>
+</LinearLayout>

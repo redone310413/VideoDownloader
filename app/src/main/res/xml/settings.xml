@@ -1,0 +1,21 @@
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <PreferenceCategory android:title="Notifications">
+        <SwitchPreference android:key="popup_start" android:title="Pop-up when a download starts" android:summary="Tap it to open the app" android:defaultValue="true" />
+        <SwitchPreference android:key="popup_done" android:title="Pop-up when a download finishes" android:summary="Tap it to play the file" android:defaultValue="true" />
+        <SwitchPreference android:key="progress" android:title="Show progress" android:summary="Live status with Pause and Cancel buttons" android:defaultValue="true" />
+        <Preference android:key="system" android:title="Phone notification settings" android:summary="Allow banners here if pop-ups do not appear" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="Player">
+        <ListPreference android:key="video_player" android:title="Open videos with" android:entries="@array/player_names" android:entryValues="@array/player_values" android:defaultValue="app" />
+        <ListPreference android:key="audio_player" android:title="Open audio with" android:entries="@array/player_names" android:entryValues="@array/player_values" android:defaultValue="app" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="Downloads">
+        <ListPreference android:key="video_quality" android:title="Preselected video quality" android:entries="@array/video_names" android:entryValues="@array/video_values" android:defaultValue="last" />
+        <ListPreference android:key="audio_format" android:title="Preselected audio format" android:entries="@array/audio_names" android:entryValues="@array/audio_values" android:defaultValue="last" />
+        <SwitchPreference android:key="wifi_only" android:title="Download on Wi-Fi only" android:summary="Pauses downloads on mobile data" android:defaultValue="false" />
+        <ListPreference android:key="connections" android:title="Connections per download" android:entries="@array/conn_names" android:entryValues="@array/conn_values" android:defaultValue="6" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="Updates">
+        <SwitchPreference android:key="auto_update" android:title="Update automatically" android:summary="Checks once a day, downloads on Wi-Fi and asks before installing" android:defaultValue="true" />
+    </PreferenceCategory>
+</PreferenceScreen>

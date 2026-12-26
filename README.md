@@ -1,0 +1,37 @@
+# Video Downloader
+
+A small Android app that saves videos and music from a shared link, made for low-budget phones. Android 7 or newer.
+
+- Share a link to the app, pick a quality (up to 4K) or an audio format (M4A, or MP3 at 64/128/320 kbps), and it downloads.
+- Parallel connections, pause and resume, and automatic joining of video and sound.
+- Built-in history, video player and background audio player.
+- Updates itself from the releases on this page. Android asks before installing.
+
+## Install
+
+Download the newest APK from [Releases](../../releases/latest):
+
+- `VideoDownloader-arm64.apk` for most phones
+- `VideoDownloader-older-phones.apk` for older 32-bit phones
+
+Only download content you own or have permission to save.
+
+## Build
+
+JDK 17 and the Android SDK (platform 36) are needed.
+
+    ./gradlew testReleaseUnitTest assembleRelease
+
+`app/src/main/jniLibs/*/libmp3.so` is built by `native/build.sh` from `native/`, LAME 3.100 and FAAD2 2.11.4.
+Release builds use the local Android debug key, so an APK built on another computer cannot update an official one.
+
+To release: raise `versionCode` and `versionName` in `app/build.gradle.kts`, build, and publish a release tagged `v<versionName>` with both APKs under the names above.
+
+## Licence
+
+GPL-3.0, see [LICENSE](LICENSE). It includes or uses:
+
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense)
+- [youtubedl-android](https://github.com/yausername/youtubedl-android) (GPL-3.0), with Python and QuickJS
+- [LAME 3.100](https://lame.sourceforge.io) (LGPL)
+- [FAAD2 2.11.4](https://github.com/knik0/faad2) (GPL-2.0 or later). Code from FAAD2 is copyright (c) Nero AG, www.nero.com
