@@ -8,13 +8,17 @@ class App : Application() {
         super.onCreate()
         Store.open(this)
         Notes.setup(this)
+        Prefs(this).migrate()
         // The app has only just started, so nothing can be downloading yet.
-        thread { Saver.removeUnfinished(this) }
+        thread { Saver.removeUnfinished(this); Saver.repairSound(this) }
     }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // Leaving the screen (UI_HIDDEN) is fine; the others mean that memory is running out.
-        if (level != TRIM_MEMORY_UI_HIDDEN && level >= TRIM_MEMORY_RUNNING_LOW) kotlin.concurrent.thread { Worker.trim() }
+        // Android also sends this when another app opens and there is plenty left. Closing the engine
+        // then would make the next link slow, so only do it when memory is really short.
+        val m = android.app.ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(m)
+        if (m.lowMemory) thread { Worker.trim() }
     }
 }

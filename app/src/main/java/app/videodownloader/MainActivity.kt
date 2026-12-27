@@ -20,6 +20,7 @@ import android.util.Size
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -32,11 +33,13 @@ import android.widget.Toast
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
-/** History gallery: All / Videos / Audio tabs, search, tap to play, long press for more. */
+/** History gallery: All / Videos / Audio tabs, search, tap to play, long press to select several. */
 class MainActivity : Activity() {
     private var items = emptyList<Item>()
     private var category: Boolean? = null
     private var search = ""
+    /** Items marked with a tick; null when not selecting. */
+    private var marked: LinkedHashSet<Long>? = null
     private val thumbs = Thumbs()
 
     private val listener: (Boolean) -> Unit = { list -> if (list) reload() else adapter.notifyDataSetChanged() }
@@ -47,8 +50,8 @@ class MainActivity : Activity() {
         val list = findViewById<ListView>(R.id.list)
         list.adapter = adapter
         list.emptyView = findViewById(R.id.empty)
-        list.setOnItemClickListener { _, _, i, _ -> tap(items[i]) }
-        list.setOnItemLongClickListener { _, _, i, _ -> menu(items[i]); true }
+        list.setOnItemClickListener { _, _, i, _ -> if (marked != null) toggle(items[i]) else tap(items[i]) }
+        list.setOnItemLongClickListener { _, _, i, _ -> if (marked == null) marked = LinkedHashSet(); toggle(items[i]); true }
         findViewById<RadioGroup>(R.id.tabs).setOnCheckedChangeListener { _, id ->
             category = when (id) { R.id.tab_video -> true; R.id.tab_audio -> false; else -> null }
             reload()
@@ -58,14 +61,22 @@ class MainActivity : Activity() {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
+        findViewById<View>(R.id.sel_close).setOnClickListener { stopSelecting() }
+        findViewById<View>(R.id.sel_all).setOnClickListener {
+            marked?.let { m -> if (m.size == items.size) m.clear() else m.addAll(items.map { it.id }) }
+            showSelection()
+        }
+        findViewById<View>(R.id.sel_share).setOnClickListener { shareMarked() }
+        findViewById<View>(R.id.sel_delete).setOnClickListener { deleteMarked() }
         findViewById<View>(R.id.add).setOnClickListener { paste() }
         findViewById<View>(R.id.more).setOnClickListener { v ->
             PopupMenu(this, v).apply {
                 menu.add(0, 3, 1, "Check for updates")
                 menu.add(0, 1, 2, "Update engine")
+                if (items.isNotEmpty()) menu.add(0, 4, 0, "Select files")
                 menu.add(0, 2, 0, "Settings")
                 setOnMenuItemClickListener {
-                    when (it.itemId) { 1 -> update(); 3 -> Updater.check(this@MainActivity, true); else -> startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+                    when (it.itemId) { 1 -> update(); 3 -> Updater.check(this@MainActivity, true); 4 -> { marked = LinkedHashSet(); showSelection() } else -> startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
                     true
                 }
             }.show()
@@ -77,7 +88,7 @@ class MainActivity : Activity() {
     private fun update() {
         Toast.makeText(this, "Checking…", Toast.LENGTH_SHORT).show()
         thread {
-            val r = try { Engine.update(applicationContext) } catch (e: Throwable) { "Update failed: ${Engine.explain(e)}" }
+            val r = try { Engine.update(applicationContext) } catch (e: Throwable) { Log.w("VideoDownloader", "engine update failed", e); "Update failed: ${Engine.explain(e)}" }
             runOnUiThread { Toast.makeText(applicationContext, r, Toast.LENGTH_LONG).show() }
         }
     }
@@ -99,8 +110,57 @@ class MainActivity : Activity() {
     private fun reload() {
         items = Store.list(category, search)
         findViewById<TextView>(R.id.empty).text = if (search.isNotBlank()) "Nothing found for \"$search\""
-            else "No downloads yet.\n\nOpen YouTube, Instagram or Facebook, tap Share, and choose Video Downloader.\n\nOr copy a link and tap +"
+            else "No downloads yet.\n\nOpen YouTube, Instagram, Facebook or TikTok, tap Share, and choose Video Downloader.\n\nOr copy a link and tap +"
+        marked?.retainAll(items.map { it.id }.toSet()) // never act on something that is not on screen
+        showSelection()
+    }
+
+    private fun toggle(i: Item) {
+        marked?.let { if (!it.remove(i.id)) it.add(i.id) }
+        showSelection()
+    }
+
+    private fun stopSelecting() { marked = null; showSelection() }
+
+    private fun showSelection() {
+        val m = marked
+        fun show(id: Int, on: Boolean) { findViewById<View>(id).visibility = if (on) View.VISIBLE else View.GONE }
+        show(R.id.bar_title, m == null); show(R.id.bar_select, m != null); show(R.id.add, m == null)
+        if (m != null) {
+            findViewById<TextView>(R.id.sel_count).text = if (m.isEmpty()) "Tap files to select" else "${m.size} selected"
+            show(R.id.sel_delete, m.isNotEmpty())
+            show(R.id.sel_share, items.any { it.id in m && it.state == Store.DONE })
+        }
         adapter.notifyDataSetChanged()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { @Suppress("DEPRECATION") if (marked != null) stopSelecting() else super.onBackPressed() }
+
+    private fun chosen() = items.filter { it.id in marked.orEmpty() }
+
+    private fun shareMarked() {
+        val files = chosen().filter { it.state == Store.DONE }
+        if (files.isEmpty()) return
+        val type = if (files.all { it.isVideo }) "video/*" else if (files.none { it.isVideo }) "audio/*" else "*/*"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).setType(type)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(files.map { Uri.parse(it.uri) })).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null))
+        stopSelecting()
+    }
+
+    private fun deleteMarked() {
+        val list = chosen()
+        if (list.isEmpty()) return
+        val what = if (list.size == 1) "\"${list[0].title}\"" else "${list.size} files"
+        AlertDialog.Builder(this).setMessage("Delete $what from this phone?").setNegativeButton("Keep", null).setPositiveButton("Delete") { _, _ ->
+            stopSelecting()
+            for (i in list) when (i.state) {
+                Store.RUNNING -> DownloadService.cancel(i.id)
+                Store.PAUSED -> DownloadService.discard(applicationContext, i)
+                Store.FAILED -> { Notes.clear(this, i.id); Store.remove(i.id) }
+                else -> delete(i)
+            }
+        }.show()
     }
 
     private fun read(link: String) = startActivity(Intent(this, ShareActivity::class.java).putExtra(Intent.EXTRA_TEXT, link))
@@ -159,7 +219,9 @@ class MainActivity : Activity() {
                 visibility = if (i.state == Store.RUNNING) View.VISIBLE else View.GONE
                 progress = live?.permille ?: 0
             }
+            v.findViewById<CheckBox>(R.id.check).run { visibility = if (marked != null) View.VISIBLE else View.GONE; isChecked = marked?.contains(i.id) == true }
             v.findViewById<ImageButton>(R.id.more).run {
+                visibility = if (marked == null) View.VISIBLE else View.GONE
                 setImageResource(when (i.state) { Store.RUNNING -> R.drawable.ic_pause_red; Store.PAUSED -> R.drawable.ic_play_red; else -> R.drawable.ic_more })
                 contentDescription = when (i.state) { Store.RUNNING -> "Pause"; Store.PAUSED -> "Continue"; else -> "Options" }
                 setOnClickListener { when (i.state) { Store.RUNNING -> DownloadService.pause(i.id); Store.PAUSED -> tap(i); else -> menu(i) } }

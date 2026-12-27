@@ -4,15 +4,10 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLException
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
-import java.io.IOException
 
 /** Reads links with yt-dlp. Call from a background thread. */
 object Engine {
-    private const val PROCESS = "info"
     private const val DAY = 24 * 3600_000L
 
     // This YouTube client returns every quality without the slow JavaScript puzzle.
@@ -35,14 +30,14 @@ object Engine {
         val media = try {
             info(c, link, youtube)
         } catch (e: Exception) {
-            if (e is InterruptedException || e is YoutubeDL.CanceledException || hopeless(e)) throw e
+            if (e is InterruptedException || e is Stopped || hopeless(e)) throw e
             Log.w("VideoDownloader", "first attempt failed", e)
             try {
                 if (!youtube) throw e
                 status("Trying another way…")
                 info(c, link, false)
             } catch (e2: Exception) {
-                if (e2 is InterruptedException || e2 is YoutubeDL.CanceledException || hopeless(e2)) throw e2
+                if (e2 is InterruptedException || e2 is Stopped || hopeless(e2)) throw e2
                 // Sites change often, so try once more if a newer engine is available.
                 status("Updating engine…")
                 if (!fetchUpdate(c)) throw e2
@@ -64,30 +59,8 @@ object Engine {
             "Failed to resolve", "Network is unreachable").any { m.contains(it, true) }
     }
 
-    private fun dir(c: Context) = File(c.noBackupFilesDir, YoutubeDL.baseName + "/" + YoutubeDL.ytdlpDirName)
-
-    /**
-     * Python can keep compiled code only for unpacked files. From the original zip it
-     * would recompile the whole engine for every link, which takes seconds on a phone.
-     */
-    private fun prepare(c: Context, status: (String) -> Unit) {
-        val zip = File(dir(c), YoutubeDL.ytdlpBin)
-        if (!zip.isDirectory) status("First-time setup…")
-        YoutubeDL.init(c.applicationContext)
-        if (zip.isDirectory) return
-        if (!zip.exists()) YoutubeDL.init_ytdlp(c.applicationContext, dir(c))
-        val tmp = File(dir(c), "unpacking")
-        try {
-            tmp.deleteRecursively()
-            Unpack.ytdlp(zip.inputStream(), tmp)
-            if (!zip.delete() || !tmp.renameTo(zip)) throw IOException("Could not set up the engine")
-        } catch (e: Exception) {
-            // The zip itself still works, only slower. If it is gone, the next start restores it.
-            Log.w("VideoDownloader", "unpack failed", e)
-            tmp.deleteRecursively()
-            if (!zip.exists()) YoutubeDL.init_ytdlp(c.applicationContext, dir(c))
-        }
-    }
+    /** Python and yt-dlp are in place. True if that happened just now. */
+    private fun prepare(c: Context, status: (String) -> Unit) = Python.setUp(c) { status("First-time setup…") }
 
     private fun info(c: Context, link: String, fast: Boolean): Media {
         val args = mutableListOf("-J", "--ignore-config", "--no-playlist", "--playlist-items", "1", "--no-warnings", "--socket-timeout", "15",
@@ -96,44 +69,43 @@ object Engine {
         val js = listOf("--js-runtimes", "quickjs:" + File(c.applicationInfo.nativeLibraryDir, "libqjs.so").path)
         val out = try { Worker.ask(c, args + js + link) } catch (e: Worker.Lost) {
             Log.w("VideoDownloader", "helper unavailable, using the ordinary start", e)
-            YoutubeDL.execute(YoutubeDLRequest(link).addCommands(args), PROCESS, null).out
+            val all = (args + js + link).toTypedArray()
+            try { Python.run(c, Python.ytdlp(c).path, *all) } catch (e2: EngineError) {
+                if (e2.message.orEmpty().contains("ERROR:")) throw e2
+                // Not a problem with the link: the engine itself is damaged.
+                Log.w("VideoDownloader", "engine is damaged, using the original one", e2)
+                Python.original(c)
+                Python.run(c, Python.ytdlp(c).path, *all)
+            }
         }
         return Formats.parse(out, Build.VERSION.SDK_INT)
     }
 
-    fun stop() { Worker.stop(); YoutubeDL.destroyProcessById(PROCESS) }
+    fun stop() { Worker.stop(); Python.stop() }
 
     /** Runs when the app opens, so that the first shared link does not have to wait for setup. */
     @Synchronized
     fun warmUp(c: Context) {
         val p = c.getSharedPreferences("engine", Context.MODE_PRIVATE)
-        val fresh = !File(dir(c), YoutubeDL.ytdlpBin).isDirectory
-        prepare(c) {}
+        val fresh = prepare(c) {}
         val now = System.currentTimeMillis()
-        val updated = if (now - p.getLong("checked", 0) > 3 * DAY) {
-            val u = try { fetchUpdate(c).also { p.edit().putLong("checked", now).apply() } } catch (_: Exception) { false }
-            u
-        } else false
-        if (fresh || updated) YoutubeDL.execute(YoutubeDLRequest(emptyList<String>()).addOption("--version"), "warm", null)
+        if (fresh || now - p.getLong("checked", 0) > 3 * DAY)
+            try { fetchUpdate(c, true); p.edit().putLong("checked", now).apply() } catch (e: Exception) { Log.w("VideoDownloader", "update check failed", e) }
         Worker.start(c) // ready before the first link arrives
     }
 
-    private fun fetchUpdate(c: Context): Boolean {
-        Worker.stop() // it holds the old version
-        val done = try {
-            YoutubeDL.updateYoutubeDL(c.applicationContext) == YoutubeDL.UpdateStatus.DONE
-        } catch (e: YoutubeDLException) { Log.w("VideoDownloader", "update failed", e); false }
-        prepare(c) {}
-        return done
+    /** The old engine stays in use if anything is wrong with the new one. */
+    private fun fetchUpdate(c: Context, strict: Boolean = false): Boolean = try {
+        Python.update(c).also { if (it) Worker.stop() } // it holds the old version
+    } catch (e: Exception) {
+        if (strict || e is Stopped) throw e
+        Log.w("VideoDownloader", "update failed", e); false
     }
 
     @Synchronized
     fun update(c: Context): String {
-        Worker.stop()
         prepare(c) {}
-        val done = YoutubeDL.updateYoutubeDL(c.applicationContext) == YoutubeDL.UpdateStatus.DONE
-        prepare(c) {}
-        return if (done) "Engine updated" else "Engine is already up to date"
+        return if (fetchUpdate(c, true)) "Engine updated" else "Engine is already up to date"
     }
 
     fun explain(e: Throwable): String {

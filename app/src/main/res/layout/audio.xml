@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:gravity="center_horizontal" android:paddingBottom="16dp">
+    android:orientation="vertical" android:gravity="center_horizontal" android:paddingBottom="28dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical" android:paddingStart="4dp" android:paddingEnd="4dp">
         <ImageButton android:id="@+id/back" style="@style/Icon" android:src="@drawable/ic_back" android:tint="?android:textColorPrimary" android:contentDescription="Back" />
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:paddingStart="48dp" android:paddingEnd="0dp" android:text="Now playing"
@@ -15,9 +15,11 @@
     <TextView android:id="@+id/info" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:layout_marginTop="4dp"
         android:textSize="14sp" android:textColor="?android:textColorSecondary" />
     <SeekBar android:id="@+id/seek" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginStart="12dp" android:layout_marginEnd="12dp" android:layout_marginTop="8dp" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="28dp" android:paddingEnd="28dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical" android:paddingStart="28dp" android:paddingEnd="28dp">
         <TextView android:id="@+id/now" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="0:00" />
-        <TextView android:id="@+id/total" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0:00" />
+        <Button android:id="@+id/speed" style="@android:style/Widget.Material.Button.Borderless.Colored" android:layout_width="72dp" android:layout_height="40dp"
+            android:text="1×" android:textSize="16sp" android:textAllCaps="false" android:contentDescription="Playback speed" />
+        <TextView android:id="@+id/total" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" android:text="0:00" />
     </LinearLayout>
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical" android:layout_marginTop="4dp" android:layout_marginBottom="4dp">
         <ImageButton android:id="@+id/prev" style="@style/Icon" android:src="@drawable/ic_prev" android:tint="?android:textColorPrimary" android:contentDescription="Previous" />
@@ -26,11 +28,5 @@
             android:background="@drawable/fab" android:src="@drawable/ic_play" android:contentDescription="Play or pause" />
         <Button android:id="@+id/fwd" style="@style/Skip" android:drawableTop="@drawable/ic_fwd" android:drawableTint="?android:textColorPrimary" android:textColor="?android:textColorPrimary" android:contentDescription="Forward 10 seconds" />
         <ImageButton android:id="@+id/next" style="@style/Icon" android:src="@drawable/ic_next" android:tint="?android:textColorPrimary" android:contentDescription="Next" />
-    </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:paddingStart="24dp" android:paddingEnd="16dp">
-        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_volume" android:tint="?android:textColorSecondary" android:contentDescription="Volume" />
-        <SeekBar android:id="@+id/volume" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" />
-        <Button android:id="@+id/speed" style="@android:style/Widget.Material.Button.Borderless.Colored" android:layout_width="68dp" android:layout_height="48dp"
-            android:text="1×" android:textSize="16sp" android:textAllCaps="false" android:contentDescription="Playback speed" />
     </LinearLayout>
 </LinearLayout>

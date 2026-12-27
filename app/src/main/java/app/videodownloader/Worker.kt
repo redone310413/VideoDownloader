@@ -3,11 +3,8 @@ package app.videodownloader
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLException
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 
@@ -26,18 +23,8 @@ object Worker {
     @Synchronized
     fun start(c: Context) {
         if (alive()) return
-        val base = File(c.noBackupFilesDir, YoutubeDL.baseName)
-        val home = File(base, "packages/python/usr")
-        val script = File(c.noBackupFilesDir, "worker.py")
-        script.writeBytes(c.resources.openRawResource(R.raw.worker).use { it.readBytes() })
-        val bin = c.applicationInfo.nativeLibraryDir
         val idle = if ((c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice) "60" else "180"
-        val b = ProcessBuilder("$bin/libpython.so", script.path, File(base, YoutubeDL.ytdlpDirName + "/" + YoutubeDL.ytdlpBin).path, idle)
-        b.environment().run {
-            put("LD_LIBRARY_PATH", "$home/lib"); put("SSL_CERT_FILE", "$home/etc/tls/cert.pem")
-            put("PATH", System.getenv("PATH") + ":" + bin); put("PYTHONHOME", home.path); put("HOME", home.path); put("TMPDIR", c.cacheDir.path)
-        }
-        val n = b.start()
+        val n = Python.start(c, Python.script(c, R.raw.worker, "worker.py"), Python.ytdlp(c).path, idle)
         // Read what it logs, otherwise it would block once the pipe is full.
         thread(isDaemon = true) { try { n.errorStream.bufferedReader().forEachLine { Log.d("VideoDownloader", it.take(300)) } } catch (_: IOException) {} }
         p = n
@@ -58,10 +45,10 @@ object Worker {
             n.outputStream.run { write((JSONArray(args).toString() + "\n").toByteArray()); flush() }
             n.inputStream.bufferedReader().readLine()
         } catch (_: IOException) { null }
-        if (line == null) { if (stopped) throw YoutubeDL.CanceledException(); stop(); throw Lost() }
+        if (line == null) { if (stopped) throw Stopped(); stop(); throw Lost() }
         val o = JSONObject(line)
         Log.i("VideoDownloader", "engine start ${o.optInt("ready")} ms, reading ${o.optInt("took")} ms")
-        if (o.has("error")) throw YoutubeDLException(o.getString("error"))
+        if (o.has("error")) throw EngineError(o.getString("error"))
         return o.getJSONObject("info").toString()
     }
 
@@ -69,5 +56,5 @@ object Worker {
     fun trim() { if (!asking) stop() }
 
     @Synchronized
-    fun stop() { stopped = true; p?.destroy(); p = null }
+    fun stop() { if (p != null) Log.i("VideoDownloader", "engine helper closed"); stopped = true; p?.destroy(); p = null }
 }

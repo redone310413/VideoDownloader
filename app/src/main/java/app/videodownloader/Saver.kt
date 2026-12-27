@@ -100,6 +100,21 @@ class Saver(private val c: Context, title: String, private val ext: String, vide
             return try { c.contentResolver.openFileDescriptor(u, "rw")!!.close(); true } catch (_: Exception) { false }
         }
 
+        /** Once: 2K and 4K videos saved by version 0.4.1 and older played without sound. */
+        fun repairSound(c: Context) {
+            val p = c.getSharedPreferences("choice", Context.MODE_PRIVATE)
+            if (p.getBoolean("sound_repaired", false)) return
+            var n = 0
+            for (i in Store.list(true, "")) if (i.state == Store.DONE && i.uri != null) try {
+                val fixed = { r: java.nio.channels.FileChannel, w: java.nio.channels.FileChannel -> if (Join.repair(Disk(r, w))) n++ }
+                val u = Uri.parse(i.uri)
+                if (u.scheme == "file") RandomAccessFile(File(u.path!!), "rw").use { fixed(it.channel, it.channel) }
+                else c.contentResolver.openFileDescriptor(u, "rw")!!.use { fixed(FileInputStream(it.fileDescriptor).channel, FileOutputStream(it.fileDescriptor).channel) }
+            } catch (e: Exception) { android.util.Log.w("VideoDownloader", "could not check ${i.id}", e) }
+            android.util.Log.i("VideoDownloader", "sound repaired in $n videos")
+            p.edit().putBoolean("sound_repaired", true).apply()
+        }
+
         /** Deletes partial files left behind if the phone or app was stopped during a download. */
         fun removeUnfinished(c: Context) {
             if (Build.VERSION.SDK_INT < 30) return

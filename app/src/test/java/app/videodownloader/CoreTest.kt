@@ -86,7 +86,8 @@ class CoreTest {
         val m = Formats.parse(yt, 33)
         m.options.forEach { println("${it.label}  ${it.ext}  ${it.bytes / 1_000_000} MB  audio=${it.audio != null}") }
         val labels = m.options.map { it.label }
-        for (q in listOf("4K", "2K", "1080p", "720p", "480p", "MP3 320 kbps", "MP3 128 kbps", "MP3 64 kbps")) assertTrue(q, q in labels)
+        for (q in listOf("4K", "2K", "1080p", "720p", "480p")) assertTrue(q, q in labels)
+        assertEquals(listOf("M4A original (129 kbps)", "M4A 48 kbps", "MP3 160 kbps"), m.options.filter { !it.isVideo }.map { it.label })
         assertEquals("mp4", m.options.first { it.label == "4K" }.ext)
         m.options.first { it.label == "1080p" }.let { assertEquals("mp4", it.ext); assertNotNull(it.audio) }
         assertTrue(m.options.any { it.label == "M4A original (129 kbps)" })
@@ -96,9 +97,9 @@ class CoreTest {
     @Test fun postWithUnknownCodecsAndPlaylistWrapper() {
         val m = Formats.parse("""{"entries":[{"title":"","duration":10,"formats":[
             {"format_id":"sd","ext":"mp4","protocol":"https","url":"https://x/sd"},
-            {"format_id":"hd","ext":"mp4","protocol":"https","url":"https://x/hd","cookies":"a=b; Domain=.x; Path=/; Secure"}]}]}""", 33)
-        assertEquals(listOf("HD", "Standard", "M4A original", "MP3 320 kbps", "MP3 128 kbps", "MP3 64 kbps"), m.options.map { it.label })
-        assertEquals("a=b", m.options[0].video!!.headers["Cookie"])
+            {"format_id":"hd","ext":"mp4","protocol":"https","url":"https://x/hd","cookies":"a=b; Domain=.x; Path=/; Secure; t=\"c+d==\"; Domain=.x"}]}]}""", 33)
+        assertEquals(listOf("HD", "Standard", "M4A original", "MP3 128 kbps"), m.options.map { it.label })
+        assertEquals("a=b; t=c+d==", m.options[0].video!!.headers["Cookie"])
     }
 
     @Test fun qualityNames() {
@@ -154,6 +155,46 @@ class CoreTest {
         assertEquals("", timeLeft(5, 0)); assertEquals("", timeLeft(0, 5)); assertEquals("a few sec left", timeLeft(900, 100))
         assertEquals("25 sec left", timeLeft(2_300, 100)); assertEquals("60 sec left", timeLeft(5_900, 100)); assertEquals("1 min left", timeLeft(6_100, 100))
         assertEquals("2 min left", timeLeft(12_000, 100)); assertEquals("1 h 5 min left", timeLeft(390_000, 100))
+    }
+
+    /** Android must not find the WebM header that stays inside a joined 2K or 4K file. */
+    @Test fun oldFilesGetTheirSoundBack() {
+        val f = File.createTempFile("vd-test", ".mp4")
+        val ftyp = byteArrayOf(0, 0, 0, 28) + "ftypisom".toByteArray() + byteArrayOf(0, 0, 2, 0) + "isomiso2mp41".toByteArray()
+        assertEquals(Join.HEAD, ftyp.size + 16L)
+        fun file(start: ByteArray) { f.writeBytes(ftyp + ByteArray(16) + start + ByteArray(50) { 7 }) }
+        fun repair() = RandomAccessFile(f, "rw").use { Join.repair(Disk(it.channel, it.channel)) }
+        file(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA3.toByte()))
+        assertTrue(repair()); val b = f.readBytes()
+        assertEquals(0xA4.toByte(), b[47]); assertEquals(7.toByte(), b[48]); assertEquals(98, b.size)
+        assertFalse("only once", repair()); assertArrayEquals(b, f.readBytes())
+        file("abcd".toByteArray()); val c = f.readBytes(); assertFalse(repair()); assertArrayEquals(c, f.readBytes())
+        f.delete()
+    }
+
+    @Test fun tiktokSkipsWatermarkAndPrefersH264() {
+        fun v(id: String, codec: String, w: Int, tbr: Int, note: String? = null) = """{"format_id":"$id","ext":"mp4","vcodec":"$codec","acodec":"aac","protocol":"https","url":"https://x/$id","tbr":$tbr,"filesize":1000""" +
+            (if (w > 0) ""","width":$w,"height":${w * 16 / 9}""" else "") + (if (note != null) ""","format_note":"$note"}""" else "}")
+        val music = """{"format_id":"audio","ext":"m4a","vcodec":"none","acodec":"aac","protocol":"https","url":"https://x/audio"}"""
+        val m = Formats.parse("""{"title":"t","duration":10,"formats":[$music,${v("download", "h264", 0, 0, "watermarked")},${v("a", "h264", 720, 400)},${v("b", "h265", 720, 900)},${v("c", "h265", 1080, 900)}]}""", 33)
+        assertEquals(listOf("1080p", "720p"), m.options.filter { it.isVideo }.map { it.label })
+        assertEquals("https://x/a", m.options[1].video!!.url)
+        assertEquals("sound of the video, not the background music", "https://x/a", m.options.first { !it.isVideo }.audio!!.url)
+        assertEquals("https://x/audio", Formats.parse("""{"title":"photos","duration":10,"formats":[$music]}""", 33).options[0].audio!!.url)
+    }
+
+    @Test fun realMp3IsNotConverted() {
+        val m = Formats.parse("""{"title":"song","duration":100,"formats":[{"format_id":"0","ext":"mp3","protocol":"https","url":"https://x/a.mp3","abr":320,"filesize":4000000},
+            {"format_id":"1","ext":"ogg","protocol":"https","url":"https://x/a.ogg"}]}""", 33)
+        val o = m.options.single()
+        assertEquals("MP3 original (320 kbps)", o.label); assertEquals("https://x/a.mp3", o.video!!.url)
+        assertEquals(0, o.mp3Kbps); assertFalse(o.isVideo); assertEquals(null, o.audio)
+        assertEquals(listOf(128, 64, 160, 160, 192, 320), listOf(0.0, 49.0, 129.0, 140.0, 160.0, 256.0).map { Formats.mp3Rate(it) })
+    }
+
+    @Test fun engineListIsRead() {
+        val a = "a".repeat(64); val b = "b".repeat(64)
+        assertEquals(a, Python.expected("$b  yt-dlp.exe\n$a  yt-dlp\n$b  yt-dlp_linux\n")); assertEquals(null, Python.expected("$b  yt-dlp.exe\n"))
     }
 
     @Test fun updateChoosesVersionAndApk() {

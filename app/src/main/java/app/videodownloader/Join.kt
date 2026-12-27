@@ -40,6 +40,24 @@ object Join {
         }
     }
 
+    private const val WEBM = 0x1A45DFA3L
+    /** Same length, so the WebM can still be read, but no player recognises it. */
+    private const val HIDDEN = 0x1A45DFA4L
+
+    /**
+     * Android looks for a WebM header anywhere in the first 1024 bytes. If it finds the one left
+     * inside our MP4, it opens the file as a WebM with only the picture, so there is no sound.
+     */
+    private fun hideWebm(d: Disk) { if (u32(d.bytes(HEAD, 4), 0) == WEBM) d.write(byteArrayOf(0x1A, 0x45, 0xDF.toByte(), 0xA4.toByte()), 4, HEAD) }
+
+    /** Gives sound back to files saved by version 0.4.1 and older. True when the file needed it. */
+    fun repair(d: Disk): Boolean {
+        val h = d.bytes(0, HEAD.toInt() + 4)
+        if (!h.copyOf(FTYP.size).contentEquals(FTYP) || u32(h, HEAD.toInt()) != WEBM) return false
+        hideWebm(d)
+        return true
+    }
+
     fun finish(d: Disk, videoLen: Long, audioLen: Long) {
         val tracks = ArrayList<Track>()
         if (videoLen > 0) tracks += read(d, HEAD, videoLen, true)
@@ -51,6 +69,7 @@ object Join {
         head.write(FTYP)
         DataOutputStream(head).run { writeInt(1); writeBytes("mdat"); writeLong(end - FTYP.size) }
         d.write(head.toByteArray(), head.size(), 0)
+        if (videoLen > 0) hideWebm(d)
     }
 
     /** Position and size of every AAC frame, plus the decoder settings. */
@@ -79,7 +98,7 @@ object Join {
 
     private fun read(d: Disk, at: Long, len: Long, video: Boolean): Track {
         val t = Track(video)
-        if (u32(d.bytes(at, 4), 0) == 0x1A45DFA3L) webm(d, at, at + len, t) else mp4(d, at, at + len, t)
+        if (u32(d.bytes(at, 4), 0).let { it == WEBM || it == HIDDEN }) webm(d, at, at + len, t) else mp4(d, at, at + len, t)
         if (t.sizes.n == 0 || t.stsd.isEmpty() || t.timescale <= 0) throw Unsupported("No frames found")
         return t
     }

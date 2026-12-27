@@ -117,6 +117,7 @@ class DownloadService : Service() {
             if (prefs.mustWaitForWifi()) throw NoWifi()
             // Links expire after a few hours, so a resumed download gets fresh ones.
             fun pick(m: Media) = m.options.firstOrNull { it.isVideo == job.isVideo && it.label == job.label }
+                ?: m.options.firstOrNull { !job.isVideo && job.label.startsWith("MP3") && it.ext == "mp3" } // chosen in an older version
             fun fresh(thorough: Boolean): Option {
                 val m = Engine.read(applicationContext, job.link, thorough) {
                     // The quality is already chosen; only the temporary link is replaced.
@@ -217,13 +218,13 @@ class DownloadService : Service() {
             Log.e("VideoDownloader", "download failed", e)
             // Keep what was saved when a retry can help, for example after losing the connection.
             val offline = e is IOException && e !is Changed && e !is Join.Unsupported
-            if (r.saved() > 0 && (offline || e is com.yausername.youtubedl_android.YoutubeDLException)) {
+            if (r.saved() > 0 && (offline || e is EngineError)) {
                 keep = true
                 val why = if (offline) "Connection lost" else Engine.explain(e)
                 Store.paused(id, r, why)
                 Notes.paused(this, id, job.title, why)
             } else {
-                val why = if (e is com.yausername.youtubedl_android.YoutubeDLException) Engine.explain(e) else e.message ?: e.javaClass.simpleName
+                val why = if (e is EngineError) Engine.explain(e) else e.message ?: e.javaClass.simpleName
                 Store.failed(id, why)
                 Notes.failed(this, id, job.title, why)
             }

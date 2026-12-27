@@ -17,9 +17,7 @@ import android.widget.Toast
 /** Audio screen. The sound itself runs in [AudioService], so it continues after leaving. */
 class AudioActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var audio: AudioManager
     private lateinit var seek: SeekBar
-    private lateinit var volume: SeekBar
     private var dragging = false
     private var id = -1L
 
@@ -28,11 +26,8 @@ class AudioActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         setContentView(R.layout.audio)
-        audio = getSystemService(AUDIO_SERVICE) as AudioManager
         volumeControlStream = AudioManager.STREAM_MUSIC
         seek = findViewById(R.id.seek)
-        volume = findViewById(R.id.volume)
-        volume.max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         fun click(v: Int, f: () -> Unit) = findViewById<View>(v).setOnClickListener { f(); refresh() }
         click(R.id.back) { finish() }
         click(R.id.close) { stopService(Intent(this, AudioService::class.java)); finish() }
@@ -54,11 +49,6 @@ class AudioActivity : Activity() {
             override fun onStartTrackingTouch(s: SeekBar) { dragging = true }
             override fun onStopTrackingTouch(s: SeekBar) { dragging = false; AudioService.live?.seek(s.progress) }
         })
-        volume.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(s: SeekBar, p: Int, user: Boolean) { if (user) audio.setStreamVolume(AudioManager.STREAM_MUSIC, p, 0) }
-            override fun onStartTrackingTouch(s: SeekBar) {}
-            override fun onStopTrackingTouch(s: SeekBar) {}
-        })
         if (b == null) start(intent) else id = b.getLong("id")
     }
 
@@ -76,7 +66,6 @@ class AudioActivity : Activity() {
         val s = AudioService.live
         val x = s?.item
         findViewById<ImageButton>(R.id.play).setImageResource(if (s?.wanted == true) R.drawable.ic_pause else R.drawable.ic_play)
-        volume.progress = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
         if (s == null || x == null) return
         id = x.id
         findViewById<TextView>(R.id.title).text = x.title

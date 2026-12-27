@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="4dp">
+    <LinearLayout android:id="@+id/bar_title" android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="4dp">
         <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:text="My downloads" android:textSize="22sp" android:textStyle="bold" android:textColor="?android:textColorPrimary" />
         <ImageButton android:id="@+id/more" style="@style/Icon" android:src="@drawable/ic_more" android:contentDescription="Menu" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/bar_select" android:layout_width="match_parent" android:layout_height="56dp" android:gravity="center_vertical"
+        android:paddingStart="4dp" android:paddingEnd="4dp" android:visibility="gone">
+        <ImageButton android:id="@+id/sel_close" style="@style/Icon" android:src="@drawable/ic_close" android:tint="?android:textColorPrimary" android:contentDescription="Stop selecting" />
+        <TextView android:id="@+id/sel_count" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="8dp" android:paddingEnd="8dp"
+            android:textSize="18sp" android:textStyle="bold" android:textColor="?android:textColorPrimary" android:maxLines="1" />
+        <ImageButton android:id="@+id/sel_all" style="@style/Icon" android:src="@drawable/ic_select_all" android:tint="?android:textColorPrimary" android:contentDescription="Select all" />
+        <ImageButton android:id="@+id/sel_share" style="@style/Icon" android:src="@drawable/ic_share" android:tint="?android:textColorPrimary" android:contentDescription="Share selected" />
+        <ImageButton android:id="@+id/sel_delete" style="@style/Icon" android:src="@drawable/ic_delete" android:tint="@color/accent" android:contentDescription="Delete selected" />
     </LinearLayout>
     <EditText android:id="@+id/search" android:layout_width="match_parent" android:layout_height="46dp" android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp" android:layout_marginBottom="8dp" android:background="@drawable/pill" android:drawableStart="@drawable/ic_search"

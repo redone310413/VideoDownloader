@@ -42,9 +42,9 @@ class ScreenTest {
         shot(a, "$name-audio")
         assertTrue(a.findViewById<Button>(R.id.download).text.startsWith("Download M4A"))
         val list = a.findViewById<ListView>(R.id.options)
-        assertEquals(4, list.adapter.count)
+        assertEquals(3, list.adapter.count)
         list.performItemClick(list, 2, 2)
-        assertTrue(a.findViewById<Button>(R.id.download).text.startsWith("Download MP3 128"))
+        assertTrue(a.findViewById<Button>(R.id.download).text.startsWith("Download MP3 160"))
     }
 
     @Test fun sheetLight() = sheet("sheet-light")
@@ -63,6 +63,35 @@ class ScreenTest {
         a.findViewById<RadioGroup>(R.id.tabs).check(R.id.tab_audio); assertEquals(1, list.adapter.count)
         a.findViewById<RadioGroup>(R.id.tabs).check(R.id.tab_all)
         a.findViewById<android.widget.EditText>(R.id.search).setText("bunny film"); assertEquals(1, list.adapter.count)
+    }
+
+    @Test fun selectSeveral() {
+        val ids = (1..3).map { n -> Store.add("Clip $n", "https://x", n != 2, "720p").also { Store.done(it, "content://media/$n", 5_000_000L * n) } }
+        val a = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        shot(a, "main-before-select")
+        val list = a.findViewById<ListView>(R.id.list)
+        fun text() = a.findViewById<android.widget.TextView>(R.id.sel_count).text.toString()
+        fun seen(id: Int) = a.findViewById<View>(id).visibility == View.VISIBLE
+        assertFalse(seen(R.id.bar_select))
+        list.onItemLongClickListener!!.onItemLongClick(list, list.getChildAt(0), 0, 0)
+        assertEquals("1 selected", text()); assertTrue(seen(R.id.bar_select)); assertFalse(seen(R.id.bar_title))
+        list.performItemClick(list, 1, 1); assertEquals("2 selected", text())
+        assertNull("tapping only selects", Shadows.shadowOf(a).nextStartedActivity)
+        shot(a, "select")
+        list.performItemClick(list, 1, 1); assertEquals("1 selected", text())
+        a.findViewById<View>(R.id.sel_all).performClick(); assertEquals("3 selected", text())
+        a.findViewById<RadioGroup>(R.id.tabs).check(R.id.tab_audio); assertEquals("hidden files are not selected", "1 selected", text())
+        a.findViewById<RadioGroup>(R.id.tabs).check(R.id.tab_all)
+        a.findViewById<View>(R.id.sel_all).performClick(); a.findViewById<View>(R.id.sel_share).performClick()
+        @Suppress("DEPRECATION") val sent = Shadows.shadowOf(a).nextStartedActivity.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(3, sent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM)!!.size); assertEquals("*/*", sent.type)
+        assertFalse("sharing ends the selection", seen(R.id.bar_select))
+        list.onItemLongClickListener!!.onItemLongClick(list, list.getChildAt(0), 0, 0)
+        a.findViewById<View>(R.id.sel_delete).performClick()
+        val box = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(Shadows.shadowOf(box).message.contains("Clip 3")); assertEquals("nothing deleted before confirming", 3, Store.list(null, "Clip").size)
+        @Suppress("DEPRECATION") a.onBackPressed(); assertFalse(seen(R.id.bar_select)); assertFalse(a.isFinishing)
+        ids.forEach { Store.remove(it) }
     }
 
     @Test fun player() {
@@ -108,7 +137,24 @@ class ScreenTest {
 
     @Test fun engineUnpacks() {
         val d = File("build/unpack-test"); d.deleteRecursively()
-        Unpack.ytdlp(File("src/main/res/raw/ytdlp").inputStream(), d)
-        assertTrue(File(d, "yt_dlp/YoutubeDL.py").length() > 100_000); d.deleteRecursively()
+        for (abi in listOf("arm64-v8a", "armeabi-v7a")) {
+            Python.unpack(File("src/main/jniLibs/$abi/python.zip.so").inputStream(), File(d, abi))
+            for (f in listOf("libpython3.12.so.1.0", "libssl.so.3", "python312.zip")) assertTrue(f, File(d, "$abi/usr/lib/$f").length() > 100_000)
+        }
+        d.deleteRecursively()
+        assertTrue("made from an official file", Python.fingerprint(File("src/main/res/raw/ytdlp"))!!.matches(Regex("[0-9a-f]{64}")))
+        assertEquals(null, Python.fingerprint(File("src/main/AndroidManifest.xml")))
+    }
+
+    @Test fun oldMp3SettingStillWorks() {
+        val a = org.robolectric.RuntimeEnvironment.getApplication()
+        @Suppress("DEPRECATION") val p = android.preference.PreferenceManager.getDefaultSharedPreferences(a)
+        p.edit().putString("audio_format", "MP3 320 kbps").commit()
+        Prefs(a).migrate()
+        assertEquals("mp3", Prefs(a).audioFormat)
+        val s = Robolectric.buildActivity(ShareActivity::class.java, Intent()).setup().get()
+        s.show(Formats.parse(javaClass.getResource("/yt.json")!!.readText(), 34))
+        s.findViewById<RadioGroup>(R.id.kind).check(R.id.kind_audio)
+        assertTrue(s.findViewById<Button>(R.id.download).text.startsWith("Download MP3 160"))
     }
 }

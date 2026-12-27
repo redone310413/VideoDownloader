@@ -16,6 +16,9 @@ class Prefs(private val c: Context) {
     /** "last" or a label such as 720p. */
     val videoQuality get() = p.getString("video_quality", "last")!!
     val audioFormat get() = p.getString("audio_format", "last")!!
+
+    /** Versions before 0.4.3 had several MP3 sizes. */
+    fun migrate() { if (audioFormat.startsWith("MP3")) p.edit().putString("audio_format", "mp3").apply() }
     val connections get() = p.getString("connections", "6")!!.toInt()
     fun ownPlayer(video: Boolean) = p.getString(if (video) "video_player" else "audio_player", "app") == "app"
 

@@ -108,7 +108,7 @@ class ShareActivity : Activity() {
     private fun tab(video: Boolean) {
         shown = media.options.filter { it.isVideo == video }
         val fixed = Prefs(this).run { if (video) videoQuality else audioFormat }
-        val want = if (fixed != "last") fixed else prefs().getString(if (video) "video" else "audio", null)
+        val want = if (fixed != "last") fixed else prefs().getString(if (video) "video" else "audio", null)?.let { if (it.startsWith("MP3")) "mp3" else it }
         var i = shown.indexOfFirst { key(it) == want }
         // Not offered for this video: take the next lower quality.
         if (i < 0 && video && want != null) i = shown.indexOfFirst { height(it.label) in 1..height(want) }
@@ -123,7 +123,7 @@ class ShareActivity : Activity() {
 
     private fun height(label: String) = when (label) { "8K" -> 4320; "4K" -> 2160; "2K" -> 1440; else -> label.removeSuffix("p").toIntOrNull() ?: 0 }
 
-    private fun key(o: Option) = if (o.ext == "m4a") "m4a" else o.label
+    private fun key(o: Option) = when { o.ext == "mp3" -> "mp3"; o.label.startsWith("M4A original") -> "m4a"; else -> o.label }
 
     private fun pick(i: Int) {
         picked = i
@@ -133,10 +133,10 @@ class ShareActivity : Activity() {
     }
 
     private fun note(o: Option) = when {
-        o.ext == "m4a" -> "Best sound, fastest"
-        o.mp3Kbps == 320 -> "Largest MP3"
-        o.mp3Kbps == 128 -> "Good for most music players"
-        o.mp3Kbps == 64 -> "Smallest, fine for speech"
+        o.label.startsWith("M4A original") -> "Best sound, fastest"
+        o.ext == "m4a" -> "Smaller original, less detail"
+        o.mp3Kbps > 0 -> "Converted to match the original sound"
+        o.ext == "mp3" -> "Straight from the site"
         o.label == "8K" || o.label == "4K" -> "Ultra HD, needs a powerful phone"
         o.label == "2K" -> "Quad HD"
         o.label == "1080p" -> "Full HD"

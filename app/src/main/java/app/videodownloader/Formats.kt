@@ -25,8 +25,11 @@ object Formats {
         // Facebook and Instagram often omit codecs on ordinary MP4 files with sound.
         val unknown = vc == null && ac == null && ext == "mp4"
         val hasVideo = unknown || (vc != null && vc != "none")
-        val hasAudio = unknown || (ac != null && ac != "none")
+        val mp3 = ext == "mp3" && !hasVideo
+        val hasAudio = unknown || mp3 || (ac != null && ac != "none")
         val h264 = vc != null && Regex("^(avc|h264|hev|hvc|h265)").containsMatchIn(vc)
+        val hevc = vc != null && Regex("^(hev|hvc|h265)").containsMatchIn(vc)
+        val watermark = o.optString("format_note") == "watermarked" // TikTok
         val vp9 = vc != null && (vc == "vp9" || vc.startsWith("vp09.00"))
         val av1 = vc != null && vc.startsWith("av01")
         val aac = ac != null && ac.startsWith("mp4a")
@@ -54,6 +57,7 @@ object Formats {
         val duration = num(root, "duration")
         val arr = root.optJSONArray("formats") ?: error("No downloadable video found")
         val all = (0 until arr.length()).map { F(arr.getJSONObject(it), duration) }.filter { it.plain }
+            .let { l -> if (l.any { it.hasVideo && !it.watermark }) l.filter { !it.watermark } else l }
 
         val audioOrder = compareBy<F>({ !it.drc }, { it.lang }, { it.channels <= 2 }, { it.abr })
         val audioOnly = all.filter { it.hasAudio && !it.hasVideo }
@@ -64,7 +68,7 @@ object Formats {
         for (f in all.filter { it.hasVideo && it.sdr }) {
             // Higher rank wins at the same resolution; H.264 is the easiest for cheap phones to play.
             val (rank, ext, audio) = when {
-                f.hasAudio && f.ext == "mp4" -> Triple(3, "mp4", null)
+                f.hasAudio && f.ext == "mp4" -> Triple(if (f.hevc) 1 else 3, "mp4", null) // old phones may not play H.265
                 f.h264 && aac != null -> Triple(4, "mp4", aac)
                 f.vp9 && f.ext == "webm" && aac != null && sdk >= 29 -> Triple(2, "mp4", aac)
                 f.av1 && aac != null && sdk >= 29 -> Triple(1, "mp4", aac)
@@ -84,17 +88,31 @@ object Formats {
 
         // Sound: a separate AAC stream if there is one, otherwise the sound inside the smallest video.
         val source = aac ?: all.filter { it.hasAudio && it.hasVideo && it.ext == "mp4" }.minByOrNull { it.tbr }
+            ?: audioOnly.firstOrNull { it.ext == "m4a" } // TikTok photo posts have only music
         val sounds = ArrayList<Option>()
         if (source != null) {
             val kbps = source.abr.toInt()
             val name = if (kbps > 0) "M4A original ($kbps kbps)" else "M4A original"
             sounds += Option(name, false, "m4a", null, source.stream, 0, if (source === aac) source.stream.size else 0)
-            for (k in intArrayOf(320, 128, 64))
-                sounds += Option("MP3 $k kbps", false, "mp3", null, source.stream, k, (k * 125 * duration).toLong())
+            // Smaller originals of the same sound (same language and channels).
+            if (source === aac) audioOnly.filter { it.aac && it.drc == aac.drc && it.lang == aac.lang && it.channels == aac.channels && it.abr > 0 && it.abr < aac.abr * 0.85 }
+                .sortedByDescending { it.abr }.distinctBy { it.abr.toInt() / 8 }.forEach {
+                    sounds += Option("M4A ${it.abr.toInt()} kbps", false, "m4a", null, it.stream, 0, it.stream.size)
+                }
+        }
+        val real = audioOnly.filter { it.mp3 }.sortedByDescending { it.abr }.distinctBy { it.abr.toInt() }
+        for (f in real) // one plain file, so it is saved like a video without separate sound
+            sounds += Option(if (f.abr > 0) "MP3 original (${f.abr.toInt()} kbps)" else "MP3 original", false, "mp3", f.stream, null, 0, f.stream.size)
+        if (source != null && real.isEmpty()) {
+            val k = mp3Rate(source.abr)
+            sounds += Option("MP3 $k kbps", false, "mp3", null, source.stream, k, (k * 125 * duration).toLong())
         }
         if (videos.isEmpty() && sounds.isEmpty()) error("This video has no format the app can save yet")
         return Media(root.optString("title").ifBlank { "Video" }, root.optString("thumbnail").takeIf { it.startsWith("http") }, videos + sounds)
     }
+
+    /** MP3 needs a little more than AAC to sound the same; anything above that only makes the file larger. */
+    fun mp3Rate(aac: Double) = if (aac <= 0) 128 else intArrayOf(64, 96, 128, 160, 192, 256).firstOrNull { it >= aac * 1.1 } ?: 320
 
     /** "1080p" for 1920x1080, 1080x1920 (vertical) and 1920x800 (cinema) alike. */
     fun quality(w: Double, h: Double): Int {
@@ -112,7 +130,8 @@ object Formats {
             val skip = setOf("domain", "path", "secure", "expires", "discard", "port", "version", "httponly", "samesite")
             val c = o.optString("cookies").split(";").map { it.trim() }
                 .filter { it.contains("=") && it.substringBefore("=").lowercase() !in skip }
-            if (c.isNotEmpty()) out["Cookie"] = c.joinToString("; ")
+            // yt-dlp puts quotes around values such as "abc=="; TikTok refuses them like that.
+            if (c.isNotEmpty()) out["Cookie"] = c.joinToString("; ") { it.substringBefore("=") + "=" + it.substringAfter("=").removeSurrounding("\"") }
         }
         return out
     }
